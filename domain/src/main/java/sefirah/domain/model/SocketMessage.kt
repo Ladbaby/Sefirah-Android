@@ -24,6 +24,11 @@ object ClearNotifications : SocketMessage()
 @SerialName("RequestApplicationList")
 object RequestApplicationList : SocketMessage()
 
+/** Asks this device to re-send every notification currently present in its shade. */
+@Serializable
+@SerialName("RequestActiveNotifications")
+object RequestActiveNotifications : SocketMessage()
+
 @Serializable
 @SerialName("RequestWorkerLaunch")
 data class RequestWorkerLaunch(

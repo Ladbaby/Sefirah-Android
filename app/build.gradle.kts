@@ -32,10 +32,24 @@ android {
         includeInBundle = false
     }
 
+    signingConfigs {
+        // Signed with the same debug keystore the existing debug installs use, so a release build
+        // upgrades in place over a debug install instead of failing with INSTALL_FAILED_UPDATE_INCOMPATIBLE.
+        // This keeps the paired-device identity and app data intact. Swap in a dedicated release
+        // keystore before distributing.
+        create("localRelease") {
+            storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfig = signingConfigs.getByName("localRelease")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

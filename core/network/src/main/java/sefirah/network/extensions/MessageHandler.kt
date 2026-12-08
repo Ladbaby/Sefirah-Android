@@ -26,6 +26,7 @@ import sefirah.domain.model.PairMessage
 import sefirah.domain.model.PairedDevice
 import sefirah.domain.model.PlaySound
 import sefirah.domain.model.PlaybackInfo
+import sefirah.domain.model.RequestActiveNotifications
 import sefirah.domain.model.RequestApplicationList
 import sefirah.domain.model.RingerModeState
 import sefirah.domain.model.ShareTransfer
@@ -49,6 +50,7 @@ suspend fun NetworkService.handleMessage(device: BaseRemoteDevice, message: Sock
             when (message) {
                 is DeviceInfo -> handleDeviceInfo(message, device)
                 is ClearNotifications -> notificationFeature.removeAllNotification()
+                is RequestActiveNotifications -> notificationFeature.sendActiveNotifications(device.deviceId)
                 is RequestApplicationList -> appListHandler.handleRequest(device.deviceId)
                 is Disconnect -> disconnectDevice(device, true)
                 is NotificationInfo -> when (message.infoType) {

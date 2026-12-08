@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.app.RemoteInput
 import android.content.Context
 import android.content.Intent
+import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.graphics.drawable.BitmapDrawable
 import android.os.Build
@@ -32,6 +33,7 @@ import sefirah.domain.interfaces.NotificationCallback
 import sefirah.common.util.bitmapToBase64
 import sefirah.common.util.drawableToBase64
 import sefirah.common.util.drawableToBitmap
+import sefirah.common.util.isNotificationListenerEnabled
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -50,6 +52,10 @@ class NotificationFeature @Inject constructor(
     override fun isPrefEnabled(prefs: DevicePreferences) = prefs.notificationSync
 
     override suspend fun onStart(deviceId: String) {
+        // A fresh connect is the one point where the listener may still be unbound (process
+        // restarted, OEM autostart gate refused the initial bind). Requesting the rebind here
+        // means the next tick - and the active-notification resend - can actually succeed.
+        if (!isListenerConnected) requestListenerRebind()
         sendActiveNotifications(deviceId)
     }
 
@@ -62,16 +68,51 @@ class NotificationFeature @Inject constructor(
             scope.launch {
                 if (!::listener.isInitialized) {
                     Log.w(TAG, "Notification listener not connected")
+                    requestListenerRebind()
                     return@launch
                 }
 
-                val activeNotifications = listener.activeNotifications
+                // Reached on device connect and on an explicit refresh request from the desktop.
+                // The listener binding can go stale without onListenerDisconnected firing, so treat
+                // a failure here as "nothing to resend" rather than letting it escape the coroutine.
+                val activeNotifications = try {
+                    listener.activeNotifications
+                } catch (e: Exception) {
+                    Log.w(TAG, "Could not read active notifications", e)
+                    requestListenerRebind()
+                    return@launch
+                }
                 if (!activeNotifications.isNullOrEmpty()) {
                     activeNotifications.forEach { sbn ->
                         sendNotification(sbn, NotificationInfoType.Active, targetDeviceIds)
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Asks the system to re-bind [NotificationListener].
+     *
+     * On some OEM ROMs (MIUI in particular) the system-wide autostart gate refuses the initial
+     * bind after an app kill or process death, so `onListenerConnected` never fires. Nothing in
+     * this app ever asked for a rebind, so the listener stayed unbound for the whole process
+     * lifetime and every notification send was silently dropped - even though
+     * `enabled_notification_listeners` still listed the service, which is all
+     * [isNotificationListenerEnabled] checks.
+     *
+     * Calling this is safe to repeat; the system ignores redundant rebind requests.
+     */
+    private fun requestListenerRebind() {
+        if (!isNotificationListenerEnabled(context)) return
+
+        try {
+            NotificationListenerService.requestRebind(
+                ComponentName(context, NotificationListener::class.java)
+            )
+            Log.i(TAG, "Requested notification listener rebind")
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not request notification listener rebind", e)
         }
     }
 

@@ -46,6 +46,7 @@ object MessageSerializer {
                 subclass(PlaybackInfo::class)
                 subclass(PlaySound::class)
                 subclass(RemoveConversation::class)
+                subclass(RequestActiveNotifications::class)
                 subclass(RequestApplicationList::class)
                 subclass(RequestWorkerLaunch::class)
                 subclass(RingerModeState::class)
